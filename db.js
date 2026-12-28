@@ -99,6 +99,7 @@ const DEFAULT_DB = {
   ],
   ventas: [],
   cierres: [],
+  fiados: [],
   boldProcesados: []
 };
 
@@ -120,6 +121,7 @@ function loadDB() {
     }
     if (!Array.isArray(parsed.ventas)) parsed.ventas = [];
     if (!Array.isArray(parsed.cierres)) parsed.cierres = [];
+    if (!Array.isArray(parsed.fiados)) parsed.fiados = [];
     if (!Array.isArray(parsed.boldProcesados)) parsed.boldProcesados = [];
     return parsed;
   }

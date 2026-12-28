@@ -2,6 +2,7 @@ let db = loadDB();
 let sesionActual = null;
 let periodoActivo = "semanal";
 let tendenciaActiva = "semanal";
+let fiadoFiltroActivo = "pendiente";
 
 const formatoCOP = (n) =>
   new Intl.NumberFormat("es-CO", {
@@ -184,6 +185,7 @@ document.getElementById("btn-logout").addEventListener("click", () => {
 const TITULOS = {
   dashboard: "Resumen General",
   ventas: "Registrar Venta",
+  fiados: "Control de Fiados",
   horarios: "Horarios y Nómina Semanal",
   inventario: "Inventario e Insumos",
   reportes: "Reportes de Ventas",
@@ -218,6 +220,14 @@ function inicializar() {
   document.getElementById("venta-fecha").value = hoy;
   document.getElementById("bold-rapido-fecha").value = hoy;
   document.getElementById("cierre-fecha").value = hoy;
+  document.getElementById("fiado-fecha").value = hoy;
+  if (sesionActual) {
+    const inpFiadoVend = document.getElementById("fiado-vendedor");
+    if (inpFiadoVend) {
+      inpFiadoVend.value = (sesionActual.user || "").toUpperCase();
+      inpFiadoVend.readOnly = sesionActual.role !== "admin";
+    }
+  }
   document.getElementById("ranking-mes").value = mesActualISO();
   document.getElementById("valor-hora-input").value = db.valorHora;
   document.getElementById("bold-url-input").value = db.boldLink || "";
@@ -243,6 +253,22 @@ function llenarSelects() {
     .map((p) => `<option value="${p.codigo}">${p.nombre} (${formatoCOP(p.precioVenta)})</option>`)
     .join("");
 
+  const selFiadoProd = document.getElementById("fiado-producto");
+  if (selFiadoProd) {
+    selFiadoProd.innerHTML = db.productos
+      .map((p) => `<option value="${p.codigo}">${p.nombre} (${formatoCOP(p.precioVenta)})</option>`)
+      .join("");
+  }
+
+  const selTurnoCierre = document.getElementById("cierre-turno");
+  if (selTurnoCierre) {
+    const horas = (db.horario || []).map((f) => f.hora).filter(Boolean);
+    selTurnoCierre.innerHTML = [
+      ...horas.map((h) => `<option value="${h}">${h}</option>`),
+      `<option value="Día completo">Día completo</option>`
+    ].join("");
+  }
+
   const selEnt = document.getElementById("entrada-codigo");
   selEnt.innerHTML = [
     ...db.productos.map((p) => `<option value="${p.codigo}">[Producto] ${p.nombre}</option>`),
@@ -256,6 +282,7 @@ function llenarSelects() {
     document.getElementById("topbar-precio").textContent = formatoCOP(obtenerPrecioArepaUnit());
   }
   actualizarPrecioDesdeProducto();
+  actualizarPrecioFiadoDesdeProducto();
   actualizarPreviewBoldRapido();
   renderCierreInputs();
 }
@@ -308,6 +335,114 @@ document.getElementById("venta-cantidad").addEventListener("input", actualizarPr
 document.getElementById("venta-cantidad").addEventListener("change", actualizarPreviewVenta);
 document.getElementById("venta-precio").addEventListener("input", actualizarPreviewVenta);
 document.getElementById("venta-precio").addEventListener("change", actualizarPreviewVenta);
+
+// FIADOS (PRECIOS, GUARDAR, FILTROS, MARCAR PAGADA)
+function actualizarPrecioFiadoDesdeProducto() {
+  const cod = document.getElementById("fiado-producto")?.value;
+  const prod = db.productos.find((p) => p.codigo === cod);
+  const inpPrecio = document.getElementById("fiado-precio");
+  if (inpPrecio && prod) inpPrecio.value = prod.precioVenta;
+  actualizarPreviewFiado();
+}
+
+function actualizarPreviewFiado() {
+  const cant = Number(document.getElementById("fiado-cantidad")?.value) || 0;
+  const precio = Number(document.getElementById("fiado-precio")?.value) || 0;
+  const prev = document.getElementById("fiado-total-preview");
+  if (prev) prev.textContent = formatoCOP(precio * cant);
+}
+
+document.getElementById("fiado-producto").addEventListener("change", actualizarPrecioFiadoDesdeProducto);
+document.getElementById("fiado-cantidad").addEventListener("input", actualizarPreviewFiado);
+document.getElementById("fiado-cantidad").addEventListener("change", actualizarPreviewFiado);
+document.getElementById("fiado-precio").addEventListener("input", actualizarPreviewFiado);
+document.getElementById("fiado-precio").addEventListener("change", actualizarPreviewFiado);
+
+document.getElementById("form-fiado").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const fecha = document.getElementById("fiado-fecha").value;
+  const cliente = document.getElementById("fiado-cliente").value.trim();
+  const cod = document.getElementById("fiado-producto").value;
+  const cantidad = Number(document.getElementById("fiado-cantidad").value) || 0;
+  const precioUnit = Number(document.getElementById("fiado-precio").value) || 0;
+  const vendedor = document.getElementById("fiado-vendedor").value.trim().toUpperCase();
+  const nota = document.getElementById("fiado-nota").value.trim();
+
+  const prod = db.productos.find((p) => p.codigo === cod);
+  if (!prod || !cliente || cantidad <= 0) return;
+
+  // Descontar stock porque la arepa ya salió de la chaza
+  prod.stock = Math.max(0, Number((prod.stock - cantidad).toFixed(2)));
+  (prod.receta || []).forEach((r) => {
+    const ins = db.insumos.find((i) => i.codigo === r.codigo);
+    if (ins) ins.stock = Math.max(0, Number((ins.stock - r.cantidad * cantidad).toFixed(2)));
+  });
+
+  if (!Array.isArray(db.fiados)) db.fiados = [];
+  db.fiados.unshift({
+    id: Date.now(),
+    fecha,
+    cliente,
+    codigoProducto: prod.codigo,
+    producto: prod.nombre,
+    cantidad,
+    precioUnit,
+    total: precioUnit * cantidad,
+    vendedor,
+    creadoPor: (sesionActual?.user || vendedor).toLowerCase(),
+    nota,
+    estado: "pendiente",
+    pagadoPor: "",
+    fechaPago: "",
+    pagadaAt: null
+  });
+
+  saveDB(db);
+  e.target.reset();
+  document.getElementById("fiado-fecha").value = hoyISO();
+  document.getElementById("fiado-cantidad").value = 1;
+  document.getElementById("fiado-vendedor").value = (sesionActual?.user || "").toUpperCase();
+  actualizarPrecioFiadoDesdeProducto();
+  renderCierreInputs();
+  renderTodo();
+  toast(`Fiado registrado para ${cliente}`);
+});
+
+window.marcarFiadoPagado = function (id) {
+  const f = (db.fiados || []).find((x) => String(x.id) === String(id));
+  if (!f || f.estado === "pagada") return;
+  f.estado = "pagada";
+  f.fechaPago = hoyISO();
+  f.pagadaAt = Date.now();
+  f.pagadoPor = (sesionActual?.user || "VENDEDOR").toUpperCase();
+
+  // Registrar el ingreso en ventas (sin volver a descontar stock)
+  db.ventas.unshift({
+    id: Date.now(),
+    fecha: f.fechaPago,
+    franja: "Pago fiado",
+    producto: `${f.producto} (fiado a ${f.cliente})`,
+    cantidad: f.cantidad,
+    total: f.total,
+    medioPago: "Efectivo (Pago fiado)",
+    vendedor: f.vendedor || f.pagadoPor
+  });
+
+  saveDB(db);
+  renderTodo();
+  toast(`Fiado de ${f.cliente} marcado como pagado`);
+};
+
+document.querySelectorAll(".fiado-filter-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".fiado-filter-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    fiadoFiltroActivo = btn.dataset.fiadoFiltro;
+    renderFiados();
+  });
+});
+
+document.getElementById("fiado-buscar").addEventListener("input", renderFiados);
 
 document.getElementById("bold-rapido-monto").addEventListener("input", actualizarPreviewBoldRapido);
 document.getElementById("bold-rapido-monto").addEventListener("change", actualizarPreviewBoldRapido);
@@ -653,6 +788,15 @@ function renderDashboard() {
   document.getElementById("kpi-arepas-hoy").textContent = arepasHoy;
   document.getElementById("kpi-alertas").textContent = alertas.length;
 
+  const fiadosVisiblesDash = obtenerFiadosVisibles();
+  const pendientes = fiadosVisiblesDash.filter((f) => f.estado === "pendiente");
+  const dashFiados = document.getElementById("kpi-dash-fiados");
+  const dashFiadosTotal = document.getElementById("kpi-dash-fiados-total");
+  if (dashFiados) dashFiados.textContent = pendientes.reduce((s, f) => s + (f.cantidad || 0), 0);
+  if (dashFiadosTotal) {
+    dashFiadosTotal.textContent = `${formatoCOP(pendientes.reduce((s, f) => s + (f.total || 0), 0))} por cobrar`;
+  }
+
   const pct = Math.min(100, Math.round((arepasHoy / db.metaMinDiaria) * 100));
   document.getElementById("meta-progress").style.width = `${pct}%`;
   document.getElementById("meta-status").textContent = `${pct}% de la meta mínima (${arepasHoy} / ${db.metaMinDiaria})`;
@@ -707,21 +851,24 @@ function renderTendencia() {
 }
 
 function renderVentas() {
+  const hoy = hoyISO();
+  const ventasHoy = db.ventas.filter((v) => v.fecha === hoy);
   const tb = document.getElementById("tabla-ultimas-ventas");
-  tb.innerHTML = db.ventas.length === 0
-    ? `<tr><td colspan="7" class="muted">Aún no hay ventas registradas.</td></tr>`
-    : db.ventas.slice(0, 15).map((v) => `
+  tb.innerHTML = ventasHoy.length === 0
+    ? `<tr><td colspan="7" class="muted">Sin ventas registradas hoy (${hoy}).</td></tr>`
+    : ventasHoy.map((v) => `
       <tr>
         <td>${v.fecha}</td><td>${v.franja}</td><td>${v.producto}</td>
         <td>${v.cantidad}</td><td>${formatoCOP(v.total)}</td>
         <td>${v.medioPago}</td><td>${v.vendedor}</td>
       </tr>`).join("");
 
+  const cierresHoy = (db.cierres || []).filter((c) => c.fecha === hoy);
   const tbCierres = document.getElementById("tabla-ultimos-cierres");
   if (tbCierres) {
-    tbCierres.innerHTML = (db.cierres || []).length === 0
-      ? `<tr><td colspan="7" class="muted">Aún no hay cierres de turno registrados.</td></tr>`
-      : db.cierres.slice(0, 15).map((c) => {
+    tbCierres.innerHTML = cierresHoy.length === 0
+      ? `<tr><td colspan="7" class="muted">Sin cierres de turno registrados hoy (${hoy}).</td></tr>`
+      : cierresHoy.map((c) => {
         const resumenStock = (c.conteoArepas || []).map((a) => `${a.nombre}: <strong>${a.stock}</strong>`).join(" | ") || "—";
         return `
           <tr>
@@ -1069,10 +1216,80 @@ function renderConfig() {
   cargarVentasBold();
 }
 
+function obtenerFiadosVisibles() {
+  const ahora = Date.now();
+  const DIA_MS = 24 * 60 * 60 * 1000;
+  const esAdmin = sesionActual && sesionActual.role === "admin";
+  const userActivo = (sesionActual?.user || "").toLowerCase();
+
+  return (db.fiados || []).filter((f) => {
+    // Admin / Propietario SIEMPRE ve todo el historial completo (nunca se oculta nada)
+    if (esAdmin) return true;
+    // Vendedor: ocultar fiados pagados con más de 24 horas para iniciar el día limpio
+    if (f.estado === "pagada") {
+      const ts = f.pagadaAt || (f.fechaPago ? new Date(f.fechaPago + "T00:00:00").getTime() : 0);
+      if (ts && ahora - ts >= DIA_MS) return false;
+    }
+    // Cada vendedor solo ve los fiados que él/ella mismo(a) registró
+    const dueno = (f.creadoPor || f.vendedor || "").toLowerCase();
+    return dueno === userActivo;
+  });
+}
+
+function renderFiados() {
+  const esAdmin = sesionActual && sesionActual.role === "admin";
+  const todos = obtenerFiadosVisibles();
+  const pendientes = todos.filter((f) => f.estado === "pendiente");
+  const pagadas = todos.filter((f) => f.estado === "pagada");
+
+  document.getElementById("kpi-fiados-und").textContent = pendientes.reduce((s, f) => s + (f.cantidad || 0), 0);
+  document.getElementById("kpi-fiados-total").textContent = formatoCOP(pendientes.reduce((s, f) => s + (f.total || 0), 0));
+  document.getElementById("kpi-fiados-pagados").textContent = pagadas.length;
+
+  const q = (document.getElementById("fiado-buscar")?.value || "").trim().toLowerCase();
+  const filtrados = todos.filter((f) => {
+    if (fiadoFiltroActivo !== "todos" && f.estado !== fiadoFiltroActivo) return false;
+    if (!q) return true;
+    return (
+      (f.cliente || "").toLowerCase().includes(q) ||
+      (esAdmin && (f.vendedor || "").toLowerCase().includes(q)) ||
+      (f.producto || "").toLowerCase().includes(q)
+    );
+  });
+
+  const tb = document.getElementById("tabla-fiados");
+  const colSpan = esAdmin ? 8 : 7;
+  tb.innerHTML = filtrados.length === 0
+    ? `<tr><td colspan="${colSpan}" class="muted">No hay fiados en esta vista.</td></tr>`
+    : filtrados.map((f) => {
+      const esPend = f.estado === "pendiente";
+      const badge = esPend
+        ? `<span class="badge low">Pendiente</span>`
+        : `<span class="badge ok">Pagada</span>`;
+      const accion = esPend
+        ? `<button type="button" class="btn-success btn-sm" onclick="marcarFiadoPagado('${f.id}')">Pagada</button>`
+        : `<small class="muted">${esAdmin ? `Cobró: ${f.pagadoPor}<br>` : ""}${f.fechaPago}</small>`;
+      const notaHtml = f.nota ? `<br><small class="muted">${f.nota}</small>` : "";
+      const colVendedor = esAdmin ? `<td>${f.vendedor}</td>` : "";
+      return `
+        <tr>
+          <td>${f.fecha}</td>
+          <td><strong>${f.cliente}</strong>${notaHtml}</td>
+          <td>${f.producto}</td>
+          <td>${f.cantidad}</td>
+          <td>${formatoCOP(f.total)}</td>
+          ${colVendedor}
+          <td>${badge}</td>
+          <td>${accion}</td>
+        </tr>`;
+    }).join("");
+}
+
 function renderTodo() {
   if (!sesionActual) return;
   renderDashboard();
   renderVentas();
+  renderFiados();
   renderHorarios();
   if (sesionActual.role === "admin") {
     renderInventario();

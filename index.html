@@ -43,6 +43,7 @@
       <nav class="nav">
         <button class="nav-btn active" data-tab="dashboard">Resumen</button>
         <button class="nav-btn" data-tab="ventas">Registrar Venta</button>
+        <button class="nav-btn" data-tab="fiados">Fiados</button>
         <button class="nav-btn" data-tab="horarios">Horarios y Nómina</button>
         <button class="nav-btn admin-only" data-tab="inventario">Inventario e Insumos</button>
         <button class="nav-btn admin-only" data-tab="reportes">Reportes</button>
@@ -93,6 +94,11 @@
             <span class="kpi-label">Alertas de Stock</span>
             <strong id="kpi-alertas">0</strong>
             <small>Insumos en mínimo</small>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Arepas Fiadas Pendientes</span>
+            <strong id="kpi-dash-fiados" style="color:#b45309;">0</strong>
+            <small id="kpi-dash-fiados-total">$0 por cobrar</small>
           </div>
         </div>
 
@@ -181,13 +187,8 @@
               <input type="date" id="cierre-fecha" required>
             </div>
             <div class="field">
-              <label for="cierre-turno">Turno</label>
-              <select id="cierre-turno" required>
-                <option value="Mañana (8:00 - 1:00)">Mañana (8:00 - 1:00)</option>
-                <option value="Tarde (2:00 - 6:00)">Tarde (2:00 - 6:00)</option>
-                <option value="Noche (6:00 - 9:00)">Noche (6:00 - 9:00)</option>
-                <option value="Día completo">Día completo</option>
-              </select>
+              <label for="cierre-turno">Turno (según horario)</label>
+              <select id="cierre-turno" required></select>
             </div>
             <div class="field">
               <label for="cierre-vendedor">Vendedor</label>
@@ -272,7 +273,8 @@
         </div>
 
         <div class="card">
-          <h3>Últimas Ventas Registradas</h3>
+          <h3>Últimas Ventas de Hoy</h3>
+          <p class="muted" style="margin-bottom:0.4rem;">Se renueva automáticamente cada día. El historial completo queda en Reportes.</p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -292,7 +294,8 @@
         </div>
 
         <div class="card">
-          <h3>Últimos Cierres de Turno</h3>
+          <h3>Cierres de Turno de Hoy</h3>
+          <p class="muted" style="margin-bottom:0.4rem;">Se renueva automáticamente cada día. El historial completo queda en Reportes.</p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -307,6 +310,102 @@
                 </tr>
               </thead>
               <tbody id="tabla-ultimos-cierres"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- FIADOS (VENDEDORES Y ADMIN) -->
+      <section id="tab-fiados" class="tab">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Arepas Fiadas Pendientes</span>
+            <strong id="kpi-fiados-und" style="color:#b45309;">0</strong>
+            <small>Por cobrar</small>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Total Pendiente ($)</span>
+            <strong id="kpi-fiados-total" style="color:#b91c1c;">$0</strong>
+            <small>Sin pagar todavía</small>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Fiados Pagados</span>
+            <strong id="kpi-fiados-pagados" style="color:#15803d;">0</strong>
+            <small>Cobrados</small>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Registrar Nueva Arepa Fiada</h3>
+          <p class="muted" style="margin-bottom:0.75rem;">
+            Anota el nombre del cliente, la fecha y el producto fiado. Cualquier vendedor puede marcarla como <strong>Pagada</strong> cuando la cancelen.
+          </p>
+          <form id="form-fiado" class="form-grid">
+            <div class="field">
+              <label for="fiado-fecha">Fecha</label>
+              <input type="date" id="fiado-fecha" required>
+            </div>
+            <div class="field">
+              <label for="fiado-cliente">¿A quién se la fías?</label>
+              <input type="text" id="fiado-cliente" placeholder="Nombre del cliente" required>
+            </div>
+            <div class="field">
+              <label for="fiado-producto">Producto</label>
+              <select id="fiado-producto" required></select>
+            </div>
+            <div class="field">
+              <label for="fiado-cantidad">Cantidad</label>
+              <input type="number" id="fiado-cantidad" min="1" step="1" value="1" inputmode="numeric" required>
+            </div>
+            <div class="field">
+              <label for="fiado-precio">Precio unitario ($)</label>
+              <input type="number" id="fiado-precio" min="0" step="100" value="5000" inputmode="numeric" required>
+            </div>
+            <div class="field">
+              <label for="fiado-vendedor">¿Quién la fía? (Vendedor)</label>
+              <input type="text" id="fiado-vendedor" list="lista-vendedores-sugeridos" placeholder="Tu nombre" required>
+            </div>
+            <div class="field full">
+              <label for="fiado-nota">Nota / Observación (opcional)</label>
+              <input type="text" id="fiado-nota" placeholder="Ej: Paga el viernes">
+            </div>
+            <div class="field full venta-preview">
+              Total fiado: <strong id="fiado-total-preview">$5.000</strong>
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn-primary">Guardar Fiado y Descontar Stock</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header-flex">
+            <div>
+              <h3>Lista de Fiados</h3>
+              <p class="muted">Los fiados pagados se ocultan automáticamente después de 24 horas.</p>
+            </div>
+            <div class="filter-bar" style="margin-bottom:0;">
+              <button type="button" class="fiado-filter-btn active filter-btn" data-fiado-filtro="pendiente">Pendientes</button>
+              <button type="button" class="fiado-filter-btn filter-btn" data-fiado-filtro="pagada">Pagadas (24 h)</button>
+              <button type="button" class="fiado-filter-btn filter-btn" data-fiado-filtro="todos">Todos</button>
+              <input type="search" id="fiado-buscar" placeholder="Buscar cliente..." style="min-width:170px;">
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Cliente</th>
+                  <th>Producto</th>
+                  <th>Cant.</th>
+                  <th>Total</th>
+                  <th class="admin-only">Fiado por</th>
+                  <th>Estado</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-fiados"></tbody>
             </table>
           </div>
         </div>

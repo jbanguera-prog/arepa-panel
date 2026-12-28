@@ -158,6 +158,14 @@ document.getElementById("form-login").addEventListener("submit", (e) => {
   }
 
   sesionActual = encontrado;
+  encontrado.ultimoAcceso = new Date().toLocaleString("es-CO", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+  encontrado.enLinea = true;
+  saveDB(db);
   document.getElementById("login-error").textContent = "";
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
@@ -171,11 +179,20 @@ document.getElementById("form-login").addEventListener("submit", (e) => {
   });
 
   inicializar();
+  irAPestana("dashboard");
   renderTodo();
 });
 
 document.getElementById("btn-logout").addEventListener("click", () => {
+  if (sesionActual) {
+    const enDb = db.usuarios.find((u) => u.user === sesionActual.user);
+    if (enDb) {
+      enDb.enLinea = false;
+      saveDB(db);
+    }
+  }
   sesionActual = null;
+  irAPestana("dashboard");
   document.getElementById("app").classList.add("hidden");
   document.getElementById("login-screen").classList.remove("hidden");
   document.getElementById("form-login").reset();
@@ -193,13 +210,20 @@ const TITULOS = {
   config: "Usuarios y Link Bold"
 };
 
+function irAPestana(tabId) {
+  document.querySelectorAll(".nav-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === tabId);
+  });
+  document.querySelectorAll(".tab").forEach((t) => {
+    t.classList.toggle("active", t.id === `tab-${tabId}`);
+  });
+  const titleEl = document.getElementById("page-title");
+  if (titleEl) titleEl.textContent = TITULOS[tabId] || "AREPA";
+}
+
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-    document.getElementById("page-title").textContent = TITULOS[btn.dataset.tab] || "AREPA";
+    irAPestana(btn.dataset.tab);
     renderTodo();
   });
 });
@@ -775,7 +799,44 @@ document.querySelectorAll(".filter-btn").forEach((btn) => {
 document.getElementById("ranking-mes").addEventListener("change", renderRanking);
 
 // RENDERS
+function obtenerTrabajadorEnTurnoAhora() {
+  const ahora = new Date();
+  const mapaDias = { 1: "Lunes", 2: "Martes", 3: "Miercoles", 4: "Jueves", 5: "Viernes" };
+  const dia = mapaDias[ahora.getDay()];
+  if (!dia) return { dia: "Fin de semana", hora: "", trabajador: "" };
+
+  const h = ahora.getHours();
+  let indice = -1;
+  if (h >= 8 && h < 21) {
+    indice = h - 8; // 8:00 -> idx 0 ... 20:00 -> idx 12
+  }
+  const fila = indice >= 0 ? (db.horario || [])[indice] : null;
+  if (!fila) return { dia, hora: "", trabajador: "" };
+  return { dia, hora: fila.hora, trabajador: fila.dias?.[dia] || "" };
+}
+
+function renderTrabajadorActivo() {
+  const titulo = document.getElementById("dash-trabajador-activo");
+  const detalle = document.getElementById("dash-trabajador-detalle");
+  const badge = document.getElementById("dash-trabajador-badge");
+  if (!titulo || !detalle || !badge) return;
+
+  const info = obtenerTrabajadorEnTurnoAhora();
+  if (info.trabajador) {
+    titulo.innerHTML = `<span class="online-dot"></span>${info.trabajador}`;
+    detalle.textContent = `Turno actual: ${info.dia} · ${info.hora}`;
+    badge.className = "badge ok";
+    badge.textContent = "En turno";
+  } else {
+    titulo.textContent = "Sin turno programado ahora";
+    detalle.textContent = info.hora ? `${info.dia} · ${info.hora} (libre)` : `${info.dia} · Fuera de horario (8:00 a. m. - 9:00 p. m.)`;
+    badge.className = "badge low";
+    badge.textContent = "Sin turno";
+  }
+}
+
 function renderDashboard() {
+  renderTrabajadorActivo();
   const hoy = hoyISO();
   const ventasHoy = db.ventas.filter((v) => v.fecha === hoy);
   const ingresosHoy = ventasHoy.reduce((s, v) => s + v.total, 0);
@@ -1199,9 +1260,13 @@ function renderConfig() {
       : `<span class="avatar-circle avatar-sm">${u.avatar || (u.user || "U").charAt(0).toUpperCase()}</span>`;
     const g = u.genero === "femenino" ? "femenino" : "masculino";
     const rolClase = u.role === "admin" ? "role-admin" : (g === "femenino" ? "role-vendedora" : "role-vendedor");
+    const enLineaHtml = u.enLinea
+      ? `<span class="online-dot" title="Sesión activa"></span>`
+      : "";
+    const accesoTxt = u.ultimoAcceso ? `<br><small class="muted">Últ. acceso: ${u.ultimoAcceso}</small>` : "";
     return `
       <tr>
-        <td><div class="user-cell">${avatarHtml}<strong>${u.user}</strong></div></td>
+        <td><div class="user-cell">${avatarHtml}<div>${enLineaHtml}<strong>${u.user}</strong>${accesoTxt}</div></div></td>
         <td><span class="role-pill ${rolClase}">${etiquetaRol(u)}</span></td>
         <td>
           <select onchange="cambiarGeneroUsuario('${u.user}', this.value)" style="padding:0.25rem 0.45rem; font-size:0.82rem;">
@@ -1220,19 +1285,16 @@ function obtenerFiadosVisibles() {
   const ahora = Date.now();
   const DIA_MS = 24 * 60 * 60 * 1000;
   const esAdmin = sesionActual && sesionActual.role === "admin";
-  const userActivo = (sesionActual?.user || "").toLowerCase();
 
   return (db.fiados || []).filter((f) => {
-    // Admin / Propietario SIEMPRE ve todo el historial completo (nunca se oculta nada)
+    // Admin / Propietario SIEMPRE ve todo el historial completo
     if (esAdmin) return true;
-    // Vendedor: ocultar fiados pagados con más de 24 horas para iniciar el día limpio
+    // Vendedor: oculta solo los pagados con más de 24 horas (los pendientes SÍ los ven todos para poder cobrarlos)
     if (f.estado === "pagada") {
       const ts = f.pagadaAt || (f.fechaPago ? new Date(f.fechaPago + "T00:00:00").getTime() : 0);
       if (ts && ahora - ts >= DIA_MS) return false;
     }
-    // Cada vendedor solo ve los fiados que él/ella mismo(a) registró
-    const dueno = (f.creadoPor || f.vendedor || "").toLowerCase();
-    return dueno === userActivo;
+    return true;
   });
 }
 
@@ -1267,8 +1329,8 @@ function renderFiados() {
         ? `<span class="badge low">Pendiente</span>`
         : `<span class="badge ok">Pagada</span>`;
       const accion = esPend
-        ? `<button type="button" class="btn-success btn-sm" onclick="marcarFiadoPagado('${f.id}')">Pagada</button>`
-        : `<small class="muted">${esAdmin ? `Cobró: ${f.pagadoPor}<br>` : ""}${f.fechaPago}</small>`;
+        ? `<button type="button" class="btn-success btn-sm" onclick="marcarFiadoPagado('${f.id}')">Cobrar</button>`
+        : `<small class="muted">${esAdmin ? `Cobrado por: ${f.pagadoPor}<br>` : ""}${f.fechaPago}</small>`;
       const notaHtml = f.nota ? `<br><small class="muted">${f.nota}</small>` : "";
       const colVendedor = esAdmin ? `<td>${f.vendedor}</td>` : "";
       return `

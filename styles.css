@@ -91,13 +91,15 @@ body {
   width: 250px;
   background: var(--surface);
   border-right: 1px solid var(--border);
-  padding: 1.25rem 1rem;
+  padding: 0.95rem 0.85rem;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 0.75rem;
   position: sticky;
   top: 0;
   height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
 }
 
 .brand { display: flex; align-items: center; gap: 0.7rem; padding: 0 0.4rem; }
@@ -105,17 +107,26 @@ body {
 .brand h1 { font-size: 1.15rem; color: var(--title); }
 .brand small { color: var(--muted); }
 
-.nav { display: flex; flex-direction: column; gap: 0.35rem; flex: 1; }
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
 .nav-btn {
   text-align: left;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text);
-  padding: 0.65rem 0.85rem;
+  padding: 0.52rem 0.78rem;
   border-radius: 8px;
   cursor: pointer;
   font-weight: 500;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
+  flex-shrink: 0;
   transition: background 0.15s, color 0.15s;
 }
 .nav-btn:hover { background: var(--primary-soft); color: var(--primary-dark); }
@@ -126,7 +137,38 @@ body {
   border: 1px solid #b6c9dc;
 }
 
-.sidebar-footer { border-top: 1px solid var(--border); padding-top: 1rem; display: flex; flex-direction: column; gap: 0.65rem; }
+.sidebar-footer {
+  border-top: 1px solid var(--border);
+  padding-top: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+#btn-logout {
+  border-color: #fecaca;
+  color: var(--danger);
+  font-weight: 600;
+  padding: 0.48rem 0.85rem;
+}
+#btn-logout:hover { background: var(--danger-bg); }
+.online-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #22c55e;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+}
+.active-worker-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border-left: 4px solid #22c55e;
+}
 .user-badge-row {
   display: flex;
   align-items: center;

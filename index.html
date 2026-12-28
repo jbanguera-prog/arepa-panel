@@ -75,6 +75,15 @@
 
       <!-- DASHBOARD -->
       <section id="tab-dashboard" class="tab active">
+        <div class="card active-worker-card admin-only">
+          <div>
+            <span class="kpi-label">Trabajador Activo / En Turno Ahora</span>
+            <h3 id="dash-trabajador-activo" style="margin-top:0.15rem; color:var(--title);">Sin turno programado ahora</h3>
+            <small id="dash-trabajador-detalle" class="muted">Calculado según el horario semanal y último acceso.</small>
+          </div>
+          <span id="dash-trabajador-badge" class="badge ok">En turno</span>
+        </div>
+
         <div class="kpi-grid">
           <div class="kpi-card">
             <span class="kpi-label">Ingresos Hoy</span>

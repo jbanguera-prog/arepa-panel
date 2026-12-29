@@ -870,6 +870,9 @@ function renderDashboard() {
   renderTendencia();
 }
 
+const fechaLocalISO = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 function renderTendencia() {
   const cont = document.getElementById("grafica-tendencia");
   const datos = [];
@@ -879,7 +882,7 @@ function renderTendencia() {
     for (let i = 6; i >= 0; i--) {
       const d = new Date(hoy);
       d.setDate(hoy.getDate() - i);
-      const iso = d.toISOString().slice(0, 10);
+      const iso = fechaLocalISO(d);
       const label = d.toLocaleDateString("es-CO", { weekday: "short", day: "numeric" });
       const total = db.ventas.filter((v) => v.fecha === iso).reduce((s, v) => s + v.total, 0);
       datos.push({ label, total });
@@ -890,8 +893,8 @@ function renderTendencia() {
       inicio.setDate(hoy.getDate() - (i * 7 + 6));
       const fin = new Date(hoy);
       fin.setDate(hoy.getDate() - i * 7);
-      const isoIni = inicio.toISOString().slice(0, 10);
-      const isoFin = fin.toISOString().slice(0, 10);
+      const isoIni = fechaLocalISO(inicio);
+      const isoFin = fechaLocalISO(fin);
       const total = db.ventas
         .filter((v) => v.fecha >= isoIni && v.fecha <= isoFin)
         .reduce((s, v) => s + v.total, 0);
